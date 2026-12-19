@@ -1,0 +1,1153 @@
+
+--==================================================
+-- NEONHUB | BLACK & GREY EDITION
+-- Single LocalScript | Roblox Studio
+-- Location: StarterPlayer > StarterPlayerScripts
+--==================================================
+
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+
+
+local LP = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+--==================================================
+-- CONFIG
+--==================================================
+
+local Config = {
+    Aim = false,
+    TeamCheck = true,
+    ShowFOV = true,
+    FOV = 150,
+    Smoothness = 0.18,
+
+    ESP = true,
+    Box = true,
+    Names = true,
+    Distance = true,
+    Tracers = false,
+
+    Rain = false,
+    Sunset = false,
+    NeonNight = false,
+    Bloom = true,
+    Fog = false,
+
+    StretchEnabled = true,
+}
+
+-- Your requested Resolution variable
+local Resolution = 0.80
+
+local Colors = {
+    Background = Color3.fromRGB(13, 13, 14),
+    Header = Color3.fromRGB(20, 20, 21),
+    Panel = Color3.fromRGB(27, 27, 29),
+    PanelHover = Color3.fromRGB(43, 43, 46),
+    Grey = Color3.fromRGB(155, 155, 160),
+    Light = Color3.fromRGB(220, 220, 225),
+    White = Color3.fromRGB(245, 245, 248),
+    Black = Color3.fromRGB(0, 0, 0),
+}
+
+local Connections = {}
+local PlayerConnections = {}
+local Records = {}
+local RainDrops = {}
+local Unloaded = false
+local HoldingAim = false
+
+local function Connect(signal, callback)
+    local connection = signal:Connect(callback)
+    table.insert(Connections, connection)
+    return connection
+end
+
+--==================================================
+-- LIGHTING
+--==================================================
+
+local OriginalLighting = {
+    ClockTime = Lighting.ClockTime,
+    Brightness = Lighting.Brightness,
+    Ambient = Lighting.Ambient,
+    OutdoorAmbient = Lighting.OutdoorAmbient,
+    FogColor = Lighting.FogColor,
+    FogEnd = Lighting.FogEnd,
+    ExposureCompensation = Lighting.ExposureCompensation,
+}
+
+local Bloom = Instance.new("BloomEffect")
+Bloom.Name = "NeonHub_Bloom"
+Bloom.Intensity = 0.45
+Bloom.Size = 24
+Bloom.Parent = Lighting
+
+local ColorFX = Instance.new("ColorCorrectionEffect")
+ColorFX.Name = "NeonHub_Color"
+ColorFX.Parent = Lighting
+
+local Atmosphere = Instance.new("Atmosphere")
+Atmosphere.Name = "NeonHub_Atmosphere"
+Atmosphere.Parent = Lighting
+
+local function ApplyWorld()
+    Bloom.Enabled = Config.Bloom
+
+    if Config.Sunset then
+        Lighting.ClockTime = 18.3
+        Lighting.Brightness = 2
+        Lighting.Ambient = Color3.fromRGB(95, 78, 105)
+        Lighting.OutdoorAmbient = Color3.fromRGB(150, 105, 135)
+
+        ColorFX.Enabled = true
+        ColorFX.TintColor = Color3.fromRGB(255, 190, 210)
+        ColorFX.Saturation = 0.25
+        ColorFX.Contrast = 0.12
+
+        Atmosphere.Color = Color3.fromRGB(210, 145, 170)
+        Atmosphere.Density = 0.32
+        Atmosphere.Haze = 1.5
+
+    elseif Config.NeonNight then
+        Lighting.ClockTime = 0
+        Lighting.Brightness = 1
+        Lighting.Ambient = Color3.fromRGB(65, 65, 85)
+        Lighting.OutdoorAmbient = Color3.fromRGB(85, 85, 115)
+
+        ColorFX.Enabled = true
+        ColorFX.TintColor = Color3.fromRGB(190, 195, 220)
+        ColorFX.Saturation = -0.2
+        ColorFX.Contrast = 0.2
+
+        Atmosphere.Color = Color3.fromRGB(105, 110, 145)
+        Atmosphere.Density = 0.25
+        Atmosphere.Haze = 1
+
+    else
+        Lighting.ClockTime = OriginalLighting.ClockTime
+        Lighting.Brightness = OriginalLighting.Brightness
+        Lighting.Ambient = OriginalLighting.Ambient
+        Lighting.OutdoorAmbient = OriginalLighting.OutdoorAmbient
+
+        ColorFX.Enabled = false
+
+        Atmosphere.Color = Color3.fromRGB(190, 190, 195)
+        Atmosphere.Density = 0
+        Atmosphere.Haze = 0
+    end
+
+    if Config.Fog then
+        Atmosphere.Density = math.max(Atmosphere.Density, 0.4)
+        Atmosphere.Haze = 2
+    end
+end
+
+--==================================================
+-- GUI
+--==================================================
+
+local Gui = Instance.new("ScreenGui")
+Gui.Name = "NEONHUB"
+Gui.ResetOnSpawn = false
+Gui.IgnoreGuiInset = true
+Gui.DisplayOrder = 20
+Gui.Parent = LP:WaitForChild("PlayerGui")
+
+local Main = Instance.new("Frame")
+Main.Name = "Main"
+Main.Size = UDim2.fromOffset(620, 450)
+Main.Position = UDim2.new(0.5, -310, 0.5, -225)
+Main.BackgroundColor3 = Colors.Background
+Main.BorderSizePixel = 0
+Main.ZIndex = 10
+Main.Parent = Gui
+
+Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 10)
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Color = Color3.fromRGB(65, 65, 70)
+MainStroke.Thickness = 1
+MainStroke.Parent = Main
+
+-- HEADER
+
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, 0, 0, 56)
+Header.BackgroundColor3 = Colors.Header
+Header.BorderSizePixel = 0
+Header.ZIndex = 11
+Header.Parent = Main
+
+Instance.new("UICorner", Header).CornerRadius = UDim.new(0, 10)
+
+local Title = Instance.new("TextLabel")
+Title.Position = UDim2.fromOffset(17, 7)
+Title.Size = UDim2.new(0, 250, 0, 27)
+Title.BackgroundTransparency = 1
+Title.Text = "NEONHUB"
+Title.TextColor3 = Colors.White
+Title.TextSize = 23
+Title.Font = Enum.Font.GothamBold
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.ZIndex = 12
+Title.Parent = Header
+
+local Subtitle = Instance.new("TextLabel")
+Subtitle.Position = UDim2.fromOffset(18, 33)
+Subtitle.Size = UDim2.fromOffset(220, 15)
+Subtitle.BackgroundTransparency = 1
+Subtitle.Text = "BLACK & GREY EDITION"
+Subtitle.TextColor3 = Colors.Grey
+Subtitle.TextSize = 9
+Subtitle.Font = Enum.Font.Gotham
+Subtitle.TextXAlignment = Enum.TextXAlignment.Left
+Subtitle.ZIndex = 12
+Subtitle.Parent = Header
+
+local Close = Instance.new("TextButton")
+Close.Size = UDim2.fromOffset(32, 32)
+Close.Position = UDim2.new(1, -43, 0, 12)
+Close.BackgroundColor3 = Colors.Panel
+Close.Text = "×"
+Close.TextColor3 = Colors.White
+Close.TextSize = 21
+Close.Font = Enum.Font.GothamBold
+Close.ZIndex = 12
+Close.Parent = Header
+
+Instance.new("UICorner", Close).CornerRadius = UDim.new(0, 6)
+
+Connect(Close.MouseButton1Click, function()
+    Main.Visible = false
+end)
+
+-- SIDEBAR
+
+local Sidebar = Instance.new("Frame")
+Sidebar.Position = UDim2.fromOffset(12, 68)
+Sidebar.Size = UDim2.new(0, 145, 1, -80)
+Sidebar.BackgroundTransparency = 1
+Sidebar.ZIndex = 11
+Sidebar.Parent = Main
+
+local SideLayout = Instance.new("UIListLayout")
+SideLayout.Padding = UDim.new(0, 8)
+SideLayout.Parent = Sidebar
+
+-- PAGE CONTENT
+
+local Content = Instance.new("Frame")
+Content.Position = UDim2.fromOffset(170, 68)
+Content.Size = UDim2.new(1, -182, 1, -80)
+Content.BackgroundTransparency = 1
+Content.ZIndex = 11
+Content.Parent = Main
+
+local Pages = {}
+local TabButtons = {}
+
+local function CreatePage(Name)
+    local Page = Instance.new("ScrollingFrame")
+    Page.Name = Name
+    Page.Size = UDim2.fromScale(1, 1)
+    Page.BackgroundTransparency = 1
+    Page.BorderSizePixel = 0
+    Page.ScrollBarThickness = 3
+    Page.ScrollBarImageColor3 = Colors.Grey
+    Page.CanvasSize = UDim2.new()
+    Page.Visible = false
+    Page.ZIndex = 11
+    Page.Parent = Content
+
+    local Layout = Instance.new("UIListLayout")
+    Layout.Padding = UDim.new(0, 9)
+    Layout.Parent = Page
+
+    Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        Page.CanvasSize = UDim2.fromOffset(
+            0,
+            Layout.AbsoluteContentSize.Y + 15
+        )
+    end)
+
+    Pages[Name] = Page
+    return Page
+end
+
+local function SwitchPage(Name)
+    for PageName, Page in pairs(Pages) do
+        Page.Visible = PageName == Name
+    end
+
+    for TabName, Button in pairs(TabButtons) do
+        Button.BackgroundColor3 =
+            TabName == Name and Colors.PanelHover or Colors.Panel
+    end
+end
+
+local function CreateTab(Name)
+    local Button = Instance.new("TextButton")
+    Button.Name = Name
+    Button.Size = UDim2.new(1, 0, 0, 39)
+    Button.BackgroundColor3 = Colors.Panel
+    Button.BorderSizePixel = 0
+    Button.Text = "   " .. Name
+    Button.TextColor3 = Colors.Light
+    Button.TextSize = 12
+    Button.Font = Enum.Font.GothamBold
+    Button.TextXAlignment = Enum.TextXAlignment.Left
+    Button.ZIndex = 12
+    Button.Parent = Sidebar
+
+    Instance.new("UICorner", Button).CornerRadius = UDim.new(0, 6)
+
+    TabButtons[Name] = Button
+
+    Connect(Button.MouseButton1Click, function()
+        SwitchPage(Name)
+    end)
+end
+
+-- UI ELEMENTS
+
+local function CreateLabel(Page, Text)
+    local Label = Instance.new("TextLabel")
+    Label.Size = UDim2.new(1, -10, 0, 27)
+    Label.BackgroundTransparency = 1
+    Label.Text = Text
+    Label.TextColor3 = Colors.Grey
+    Label.TextSize = 13
+    Label.Font = Enum.Font.GothamBold
+    Label.TextXAlignment = Enum.TextXAlignment.Left
+    Label.ZIndex = 12
+    Label.Parent = Page
+    return Label
+end
+
+local function CreateToggle(Page, Name, Default, Callback)
+    local State = Default
+
+    local Button = Instance.new("TextButton")
+    Button.Size = UDim2.new(1, -10, 0, 38)
+    Button.BackgroundColor3 = Colors.Panel
+    Button.BorderSizePixel = 0
+    Button.TextColor3 = Colors.Light
+    Button.TextSize = 12
+    Button.Font = Enum.Font.Gotham
+    Button.TextXAlignment = Enum.TextXAlignment.Left
+    Button.ZIndex = 12
+    Button.Parent = Page
+
+    Instance.new("UICorner", Button).CornerRadius = UDim.new(0, 6)
+
+    local function Update()
+        Button.Text = "   " .. Name .. "                      " ..
+            (State and "ON" or "OFF")
+
+        Button.BackgroundColor3 =
+            State and Colors.PanelHover or Colors.Panel
+    end
+
+    Connect(Button.MouseButton1Click, function()
+        State = not State
+        Update()
+        Callback(State)
+    end)
+
+    Update()
+    return Button
+end
+
+local function CreateSlider(Page, Name, Min, Max, Default, Callback)
+    local Container = Instance.new("Frame")
+    Container.Size = UDim2.new(1, -10, 0, 56)
+    Container.BackgroundColor3 = Colors.Panel
+    Container.BorderSizePixel = 0
+    Container.ZIndex = 12
+    Container.Parent = Page
+
+    Instance.new("UICorner", Container).CornerRadius = UDim.new(0, 6)
+
+    local NameLabel = Instance.new("TextLabel")
+    NameLabel.Position = UDim2.fromOffset(10, 5)
+    NameLabel.Size = UDim2.new(0.7, 0, 0, 18)
+    NameLabel.BackgroundTransparency = 1
+    NameLabel.Text = Name
+    NameLabel.TextColor3 = Colors.Light
+    NameLabel.TextSize = 11
+    NameLabel.Font = Enum.Font.Gotham
+    NameLabel.TextXAlignment = Enum.TextXAlignment.Left
+    NameLabel.ZIndex = 13
+    NameLabel.Parent = Container
+
+    local ValueLabel = Instance.new("TextLabel")
+    ValueLabel.Position = UDim2.new(1, -75, 0, 5)
+    ValueLabel.Size = UDim2.fromOffset(65, 18)
+    ValueLabel.BackgroundTransparency = 1
+    ValueLabel.TextColor3 = Colors.Grey
+    ValueLabel.TextSize = 11
+    ValueLabel.Font = Enum.Font.GothamBold
+    ValueLabel.TextXAlignment = Enum.TextXAlignment.Right
+    ValueLabel.ZIndex = 13
+    ValueLabel.Parent = Container
+
+    local Track = Instance.new("Frame")
+    Track.Position = UDim2.fromOffset(10, 34)
+    Track.Size = UDim2.new(1, -20, 0, 5)
+    Track.BackgroundColor3 = Color3.fromRGB(55, 55, 59)
+    Track.BorderSizePixel = 0
+    Track.ZIndex = 13
+    Track.Parent = Container
+
+    Instance.new("UICorner", Track).CornerRadius = UDim.new(1, 0)
+
+    local Fill = Instance.new("Frame")
+    Fill.Size = UDim2.new(0, 0, 1, 0)
+    Fill.BackgroundColor3 = Colors.Grey
+    Fill.BorderSizePixel = 0
+    Fill.ZIndex = 14
+    Fill.Parent = Track
+
+    Instance.new("UICorner", Fill).CornerRadius = UDim.new(1, 0)
+
+    local Knob = Instance.new("Frame")
+    Knob.Size = UDim2.fromOffset(13, 13)
+    Knob.AnchorPoint = Vector2.new(0.5, 0.5)
+    Knob.Position = UDim2.new(0, 0, 0.5, 0)
+    Knob.BackgroundColor3 = Colors.White
+    Knob.BorderSizePixel = 0
+    Knob.ZIndex = 15
+    Knob.Parent = Track
+
+    Instance.new("UICorner", Knob).CornerRadius = UDim.new(1, 0)
+
+    local Value = Default
+    local Dragging = false
+
+    local function SetValue(NewValue)
+        Value = math.clamp(NewValue, Min, Max)
+        Value = math.floor(Value * 100 + 0.5) / 100
+
+        local Alpha = (Value - Min) / (Max - Min)
+
+        Fill.Size = UDim2.new(Alpha, 0, 1, 0)
+        Knob.Position = UDim2.new(Alpha, 0, 0.5, 0)
+        ValueLabel.Text = string.format("%.2f", Value)
+
+        Callback(Value)
+    end
+
+    local function UpdateFromX(X)
+        local Alpha = math.clamp(
+            (X - Track.AbsolutePosition.X) /
+            Track.AbsoluteSize.X,
+            0,
+            1
+        )
+
+        SetValue(Min + (Max - Min) * Alpha)
+    end
+
+    local function BeginDrag(Input)
+        Dragging = true
+        UpdateFromX(Input.Position.X)
+    end
+
+    Connect(Track.InputBegan, function(Input)
+        if Input.UserInputType == Enum.UserInputType.MouseButton1
+            or Input.UserInputType == Enum.UserInputType.Touch then
+            BeginDrag(Input)
+        end
+    end)
+
+    Connect(Knob.InputBegan, function(Input)
+        if Input.UserInputType == Enum.UserInputType.MouseButton1
+            or Input.UserInputType == Enum.UserInputType.Touch then
+            BeginDrag(Input)
+        end
+    end)
+
+    Connect(UIS.InputChanged, function(Input)
+        if Dragging and (
+            Input.UserInputType == Enum.UserInputType.MouseMovement
+            or Input.UserInputType == Enum.UserInputType.Touch
+        ) then
+            UpdateFromX(Input.Position.X)
+        end
+    end)
+
+    Connect(UIS.InputEnded, function(Input)
+        if Input.UserInputType == Enum.UserInputType.MouseButton1
+            or Input.UserInputType == Enum.UserInputType.Touch then
+            Dragging = false
+        end
+    end)
+
+    SetValue(Default)
+end
+
+local function CreateActionButton(Page, Name, Callback)
+    local Button = Instance.new("TextButton")
+    Button.Size = UDim2.new(1, -10, 0, 42)
+    Button.BackgroundColor3 = Colors.Black
+    Button.BorderSizePixel = 0
+    Button.Text = Name
+    Button.TextColor3 = Colors.White
+    Button.TextSize = 12
+    Button.Font = Enum.Font.GothamBold
+    Button.ZIndex = 12
+    Button.Parent = Page
+
+    local Corner = Instance.new("UICorner")
+    Corner.CornerRadius = UDim.new(0, 6)
+    Corner.Parent = Button
+
+    local Stroke = Instance.new("UIStroke")
+    Stroke.Color = Color3.fromRGB(65, 65, 70)
+    Stroke.Thickness = 1
+    Stroke.Parent = Button
+
+    Connect(Button.MouseButton1Click, Callback)
+
+    return Button
+end
+
+--==================================================
+-- CREATE TABS
+--==================================================
+
+local AimPage = CreatePage("AIM")
+local WHPage = CreatePage("WH")
+local VisualPage = CreatePage("VISUALS")
+local StretchPage = CreatePage("STRETCH")
+local SettingsPage = CreatePage("SETTINGS")
+
+CreateTab("AIM")
+CreateTab("WH")
+CreateTab("VISUALS")
+CreateTab("STRETCH")
+CreateTab("SETTINGS")
+
+--==================================================
+-- AIM TAB
+--==================================================
+
+CreateLabel(AimPage, "AIM ASSIST")
+
+CreateToggle(AimPage, "Enable Aim Assist", false, function(Value)
+    Config.Aim = Value
+end)
+
+CreateToggle(AimPage, "Team Check", true, function(Value)
+    Config.TeamCheck = Value
+end)
+
+CreateToggle(AimPage, "Show FOV Circle", true, function(Value)
+    Config.ShowFOV = Value
+end)
+
+CreateSlider(AimPage, "FOV Radius", 30, 500, 150, function(Value)
+    Config.FOV = Value
+end)
+
+CreateSlider(AimPage, "Smoothness", 0.01, 1, 0.18, function(Value)
+    Config.Smoothness = Value
+end)
+
+CreateLabel(AimPage, "Hold RIGHT MOUSE BUTTON to activate.")
+CreateLabel(AimPage, "Target point: Head.")
+
+-- FOV CIRCLE
+
+local Circle = Instance.new("Frame")
+Circle.Name = "FOVCircle"
+Circle.Size = UDim2.fromOffset(300, 300)
+Circle.AnchorPoint = Vector2.new(0.5, 0.5)
+Circle.BackgroundTransparency = 1
+Circle.Visible = false
+Circle.ZIndex = 4
+Circle.Parent = Gui
+
+Instance.new("UICorner", Circle).CornerRadius = UDim.new(1, 0)
+
+local CircleStroke = Instance.new("UIStroke")
+CircleStroke.Color = Colors.Grey
+CircleStroke.Thickness = 1.5
+CircleStroke.Parent = Circle
+
+--==================================================
+-- WH TAB
+--==================================================
+
+CreateLabel(WHPage, "PLAYER ESP")
+
+CreateToggle(WHPage, "Player Highlight", true, function(Value)
+    Config.ESP = Value
+end)
+
+CreateToggle(WHPage, "3D Box", true, function(Value)
+    Config.Box = Value
+end)
+
+CreateToggle(WHPage, "Player Names", true, function(Value)
+    Config.Names = Value
+end)
+
+CreateToggle(WHPage, "Distance", true, function(Value)
+    Config.Distance = Value
+end)
+
+CreateToggle(WHPage, "Tracers", false, function(Value)
+    Config.Tracers = Value
+end)
+
+--==================================================
+-- VISUALS TAB
+--==================================================
+
+CreateLabel(VisualPage, "WORLD VISUALS")
+
+CreateToggle(VisualPage, "Neon Rain", false, function(Value)
+    Config.Rain = Value
+end)
+
+CreateToggle(VisualPage, "Sunset", false, function(Value)
+    Config.Sunset = Value
+    if Value then
+        Config.NeonNight = false
+    end
+    ApplyWorld()
+end)
+
+CreateToggle(VisualPage, "Neon Night", false, function(Value)
+    Config.NeonNight = Value
+    if Value then
+        Config.Sunset = false
+    end
+    ApplyWorld()
+end)
+
+CreateToggle(VisualPage, "Bloom", true, function(Value)
+    Config.Bloom = Value
+    ApplyWorld()
+end)
+
+CreateToggle(VisualPage, "Atmosphere Fog", false, function(Value)
+    Config.Fog = Value
+    ApplyWorld()
+end)
+
+CreateLabel(VisualPage, "All world effects are client-side.")
+
+-- RAIN EFFECT
+
+local RainLayer = Instance.new("Frame")
+RainLayer.Name = "RainLayer"
+RainLayer.Size = UDim2.fromScale(1, 1)
+RainLayer.BackgroundTransparency = 1
+RainLayer.ZIndex = 2
+RainLayer.Parent = Gui
+
+for I = 1, 55 do
+    local Drop = Instance.new("Frame")
+    Drop.Size = UDim2.fromOffset(2, math.random(12, 24))
+    Drop.Position = UDim2.fromScale(math.random(), math.random())
+    Drop.BackgroundColor3 = Colors.Grey
+    Drop.BackgroundTransparency = 0.3
+    Drop.BorderSizePixel = 0
+    Drop.Rotation = 12
+    Drop.Visible = false
+    Drop.ZIndex = 2
+    Drop.Parent = RainLayer
+
+    Instance.new("UICorner", Drop).CornerRadius = UDim.new(1, 0)
+
+    table.insert(RainDrops, {
+        Object = Drop,
+        Speed = math.random(75, 150) / 100
+    })
+end
+
+--==================================================
+-- STRETCH TAB
+--==================================================
+
+CreateLabel(StretchPage, "CAMERA STRETCH")
+
+CreateToggle(StretchPage, "Enable Stretch", true, function(Value)
+    Config.StretchEnabled = Value
+end)
+
+CreateSlider(
+    StretchPage,
+    "Resolution",
+    0.30,
+    1.00,
+    0.80,
+    function(Value)
+        Resolution = Value
+    end
+)
+
+CreateLabel(StretchPage, "MIN: 0.30     MAX: 1.00")
+CreateLabel(StretchPage, "DEFAULT: 0.80")
+
+--==================================================
+-- SETTINGS TAB
+--==================================================
+
+CreateLabel(SettingsPage, "MENU SETTINGS")
+
+CreateLabel(SettingsPage, "OPEN / CLOSE: INSERT")
+
+CreateToggle(SettingsPage, "Show Menu", true, function(Value)
+    Main.Visible = Value
+end)
+
+CreateLabel(SettingsPage, "NEONHUB BLACK & GREY")
+CreateLabel(SettingsPage, "Development build V1.0")
+
+--==================================================
+-- PLAYER ESP SYSTEM
+--==================================================
+
+local function RemoveESP(P)
+    local Data = Records[P]
+
+    if not Data then
+        return
+    end
+
+    for _, Object in pairs(Data) do
+        if typeof(Object) == "Instance" then
+            Object:Destroy()
+        end
+    end
+
+    Records[P] = nil
+end
+
+local function AddESP(P, Character)
+    if P == LP or not Character then
+        return
+    end
+
+    RemoveESP(P)
+
+    local Head = Character:WaitForChild("Head", 5)
+    local Root = Character:WaitForChild("HumanoidRootPart", 5)
+
+    if not Head or not Root or Unloaded then
+        return
+    end
+
+    local Highlight = Instance.new("Highlight")
+    Highlight.Name = "NeonHubHighlight"
+    Highlight.Adornee = Character
+    Highlight.FillColor = Colors.Grey
+    Highlight.OutlineColor = Colors.White
+    Highlight.FillTransparency = 0.65
+    Highlight.OutlineTransparency = 0.1
+    Highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    Highlight.Parent = Gui
+
+    local Box = Instance.new("BoxHandleAdornment")
+    Box.Name = "NeonHubBox"
+    Box.Adornee = Root
+    Box.Size = Vector3.new(4, 6, 2)
+    Box.Color3 = Colors.Grey
+    Box.Transparency = 0.45
+    Box.AlwaysOnTop = true
+    Box.ZIndex = 5
+    Box.Visible = true
+    Box.Parent = Gui
+
+    local Billboard = Instance.new("BillboardGui")
+    Billboard.Name = "NeonHubInfo"
+    Billboard.Adornee = Head
+    Billboard.Size = UDim2.fromOffset(200, 30)
+    Billboard.StudsOffset = Vector3.new(0, 2.8, 0)
+    Billboard.AlwaysOnTop = true
+    Billboard.Parent = Gui
+
+    local Text = Instance.new("TextLabel")
+    Text.Size = UDim2.fromScale(1, 1)
+    Text.BackgroundTransparency = 1
+    Text.TextColor3 = Colors.White
+    Text.TextStrokeTransparency = 0.2
+    Text.Font = Enum.Font.GothamBold
+    Text.TextSize = 12
+    Text.Parent = Billboard
+
+    local Line = Instance.new("Frame")
+    Line.Name = "NeonHubTracer"
+    Line.AnchorPoint = Vector2.new(0, 0.5)
+    Line.Size = UDim2.fromOffset(1, 2)
+    Line.BackgroundColor3 = Colors.Grey
+    Line.BorderSizePixel = 0
+    Line.Visible = false
+    Line.ZIndex = 4
+    Line.Parent = Gui
+
+    Records[P] = {
+        Character = Character,
+        Highlight = Highlight,
+        Box = Box,
+        Billboard = Billboard,
+        Text = Text,
+        Line = Line,
+    }
+end
+
+local function SetupPlayer(P)
+    if P == LP or PlayerConnections[P] then
+        return
+    end
+
+    PlayerConnections[P] = Connect(P.CharacterAdded, function(Character)
+        task.spawn(function()
+            AddESP(P, Character)
+        end)
+    end)
+
+    if P.Character then
+        task.spawn(function()
+            AddESP(P, P.Character)
+        end)
+    end
+end
+
+for _, P in ipairs(Players:GetPlayers()) do
+    SetupPlayer(P)
+end
+
+Connect(Players.PlayerAdded, SetupPlayer)
+
+Connect(Players.PlayerRemoving, function(P)
+    RemoveESP(P)
+
+    if PlayerConnections[P] then
+        PlayerConnections[P]:Disconnect()
+        PlayerConnections[P] = nil
+    end
+end)
+
+local function UpdateESP()
+    local CameraNow = workspace.CurrentCamera
+    if not CameraNow then return end
+
+    local Viewport = CameraNow.ViewportSize
+
+    for P, Data in pairs(Records) do
+        local Character = P.Character
+        local Root = Character and Character:FindFirstChild("HumanoidRootPart")
+
+        if not Character or Character ~= Data.Character or not Root then
+            RemoveESP(P)
+        else
+            Data.Highlight.Enabled = Config.ESP
+            Data.Box.Visible = Config.Box
+            Data.Billboard.Enabled = Config.Names or Config.Distance
+
+            local NameText = Config.Names and P.DisplayName or ""
+            local DistanceText = ""
+
+            local MyCharacter = LP.Character
+            local MyRoot = MyCharacter and MyCharacter:FindFirstChild("HumanoidRootPart")
+
+            if Config.Distance and MyRoot then
+                local Distance = math.floor(
+                    (Root.Position - MyRoot.Position).Magnitude
+                )
+
+                DistanceText = "  [" .. Distance .. " studs]"
+            end
+
+            Data.Text.Text = NameText .. DistanceText
+
+            local ScreenPosition, OnScreen =
+                CameraNow:WorldToViewportPoint(Root.Position)
+
+            if Config.Tracers and OnScreen and ScreenPosition.Z > 0 then
+                local Start = Vector2.new(Viewport.X / 2, Viewport.Y - 8)
+                local Finish = Vector2.new(ScreenPosition.X, ScreenPosition.Y)
+                local Delta = Finish - Start
+
+                Data.Line.Visible = true
+                Data.Line.Position = UDim2.fromOffset(Start.X, Start.Y)
+                Data.Line.Size = UDim2.fromOffset(Delta.Magnitude, 2)
+                Data.Line.Rotation = math.deg(
+                    math.atan2(Delta.Y, Delta.X)
+                )
+            else
+                Data.Line.Visible = false
+            end
+        end
+    end
+end
+
+--==================================================
+-- AIM TARGET SELECTION
+--==================================================
+
+local function GetClosestTarget()
+    local CameraNow = workspace.CurrentCamera
+    if not CameraNow then return nil end
+
+    local BestTarget = nil
+    local BestDistance = Config.FOV
+    local Center = CameraNow.ViewportSize / 2
+
+    for _, P in ipairs(Players:GetPlayers()) do
+        if P ~= LP then
+            local Allowed = true
+
+            if Config.TeamCheck and LP.Team and P.Team == LP.Team then
+                Allowed = false
+            end
+
+            local Character = P.Character
+            local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+            local Head = Character and Character:FindFirstChild("Head")
+
+            if Allowed and Humanoid and Humanoid.Health > 0 and Head then
+                local Position, OnScreen =
+                    CameraNow:WorldToViewportPoint(Head.Position)
+
+                if OnScreen and Position.Z > 0 then
+                    local Distance = (
+                        Vector2.new(Position.X, Position.Y) - Center
+                    ).Magnitude
+
+                    if Distance <= BestDistance then
+                        BestDistance = Distance
+                        BestTarget = Head
+                    end
+                end
+            end
+        end
+    end
+
+    return BestTarget
+end
+
+--==================================================
+-- INPUT
+--==================================================
+
+Connect(UIS.InputBegan, function(Input, Processed)
+    if Input.KeyCode == Enum.KeyCode.Insert then
+        Main.Visible = not Main.Visible
+    end
+
+    if Input.UserInputType == Enum.UserInputType.MouseButton2 then
+        HoldingAim = true
+    end
+end)
+
+Connect(UIS.InputEnded, function(Input)
+    if Input.UserInputType == Enum.UserInputType.MouseButton2 then
+        HoldingAim = false
+    end
+end)
+
+--==================================================
+-- CAMERA / STRETCH / AIM
+--==================================================
+
+local RenderName = "NEONHUB_CAMERA_UPDATE"
+
+RunService:BindToRenderStep(
+    RenderName,
+    Enum.RenderPriority.Camera.Value + 1,
+    function(DeltaTime)
+        if Unloaded then return end
+
+        local CameraNow = workspace.CurrentCamera
+        if not CameraNow then return end
+
+        -- AIM ASSIST
+        if Config.Aim and HoldingAim then
+            local Target = GetClosestTarget()
+
+            if Target then
+                local Goal = CFrame.lookAt(
+                    CameraNow.CFrame.Position,
+                    Target.Position
+                )
+
+                local Alpha = math.clamp(
+                    Config.Smoothness * DeltaTime * 60,
+                    0,
+                    1
+                )
+
+                CameraNow.CFrame = CameraNow.CFrame:Lerp(Goal, Alpha)
+            end
+        end
+
+        -- YOUR STRETCH MATRIX
+        if Config.StretchEnabled then
+            CameraNow.CFrame = CameraNow.CFrame * CFrame.new(
+                0, 0, 0,
+                1, 0, 0,
+                0, Resolution, 0,
+                0, 0, 1
+            )
+        end
+
+        -- FOV DISPLAY
+        local Viewport = CameraNow.ViewportSize
+
+        Circle.Position = UDim2.fromOffset(
+            Viewport.X / 2,
+            Viewport.Y / 2
+        )
+
+        Circle.Size = UDim2.fromOffset(
+            Config.FOV * 2,
+            Config.FOV * 2
+        )
+
+        Circle.Visible = Config.ShowFOV and Config.Aim
+    end
+)
+
+--==================================================
+-- VISUAL UPDATE
+--==================================================
+
+Connect(RunService.RenderStepped, function(DeltaTime)
+    if Unloaded then return end
+
+    UpdateESP()
+
+    if Config.Rain then
+        for _, Data in ipairs(RainDrops) do
+            local Drop = Data.Object
+            Drop.Visible = true
+
+            local Y = Drop.Position.Y.Scale + Data.Speed * DeltaTime
+
+            if Y > 1.1 then
+                Drop.Position = UDim2.fromScale(math.random(), -0.1)
+            else
+                Drop.Position = UDim2.fromScale(
+                    Drop.Position.X.Scale,
+                    Y
+                )
+            end
+        end
+    else
+        for _, Data in ipairs(RainDrops) do
+            Data.Object.Visible = false
+        end
+    end
+end)
+
+--==================================================
+-- DRAG WINDOW
+--==================================================
+
+local Dragging = false
+local DragStart
+local StartPosition
+
+local function BeginDrag(Input)
+    if Input.UserInputType == Enum.UserInputType.MouseButton1 then
+        Dragging = true
+        DragStart = Input.Position
+        StartPosition = Main.Position
+    end
+end
+
+Connect(Header.InputBegan, BeginDrag)
+Connect(Title.InputBegan, BeginDrag)
+Connect(Subtitle.InputBegan, BeginDrag)
+
+Connect(UIS.InputChanged, function(Input)
+    if Dragging and Input.UserInputType == Enum.UserInputType.MouseMovement then
+        local Delta = Input.Position - DragStart
+
+        Main.Position = UDim2.new(
+            StartPosition.X.Scale,
+            StartPosition.X.Offset + Delta.X,
+            StartPosition.Y.Scale,
+            StartPosition.Y.Offset + Delta.Y
+        )
+    end
+end)
+
+Connect(UIS.InputEnded, function(Input)
+    if Input.UserInputType == Enum.UserInputType.MouseButton1 then
+        Dragging = false
+    end
+end)
+
+--==================================================
+-- UNLOAD FUNCTION
+--==================================================
+
+local function Unload()
+    if Unloaded then return end
+    Unloaded = true
+
+    RunService:UnbindFromRenderStep(RenderName)
+
+    for _, Connection in ipairs(Connections) do
+        if Connection.Connected then
+            Connection:Disconnect()
+        end
+    end
+
+    for P, Connection in pairs(PlayerConnections) do
+        if Connection.Connected then
+            Connection:Disconnect()
+        end
+        PlayerConnections[P] = nil
+    end
+
+    for P in pairs(Records) do
+        RemoveESP(P)
+    end
+
+    -- Restore original Lighting
+    Lighting.ClockTime = OriginalLighting.ClockTime
+    Lighting.Brightness = OriginalLighting.Brightness
+    Lighting.Ambient = OriginalLighting.Ambient
+    Lighting.OutdoorAmbient = OriginalLighting.OutdoorAmbient
+    Lighting.FogColor = OriginalLighting.FogColor
+    Lighting.FogEnd = OriginalLighting.FogEnd
+    Lighting.ExposureCompensation =
+        OriginalLighting.ExposureCompensation
+
+    Bloom:Destroy()
+    ColorFX:Destroy()
+    Atmosphere:Destroy()
+
+    Gui:Destroy()
+
+    print("[NEONHUB] Successfully unloaded.")
+end
+
+-- BLACK UNLOAD BUTTON
+
+CreateActionButton(
+    SettingsPage,
+    "UNLOAD NEONHUB",
+    Unload
+)
+
+--==================================================
+-- START
+--==================================================
+
+ApplyWorld()
+SwitchPage("AIM")
+
+print("[NEONHUB] BLACK & GREY EDITION LOADED")
